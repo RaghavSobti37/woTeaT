@@ -10,6 +10,8 @@ const authRoutes = require('./routes/auth');
 const ondcRoutes = require('./routes/ondc');
 
 const app = express();
+// Behind Vercel's proxy: use the client address from X-Forwarded-For (needed for per-client rate limits).
+app.set('trust proxy', 1);
 
 app.use(cors());
 app.use(express.json());

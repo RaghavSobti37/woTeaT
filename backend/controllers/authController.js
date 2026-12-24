@@ -1,5 +1,7 @@
 const User = require('../models/User');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const { getJwtSecret } = require('../middleware/auth');
 
 // Setup Twilio if available in env, else mock
 let twilioClient;
@@ -8,7 +10,7 @@ if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
 }
 
 // Generate 6-digit OTP
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 
 exports.registerOrLogin = async (req, res) => {
   try {
@@ -35,7 +37,7 @@ exports.registerOrLogin = async (req, res) => {
       await user.save();
     }
 
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET || 'fallback_secret', { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id }, getJwtSecret(), { algorithm: 'HS256', expiresIn: '7d' });
 
     res.json({ 
       message: 'Login successful (OTP Disabled)', 
@@ -66,7 +68,7 @@ exports.verifyOTP = async (req, res) => {
     const user = await User.findOne({ where: { phone } });
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    if (user.otp !== otp || user.otpExpires < new Date()) {
+    if (!user.otp || !user.otpExpires || user.otp !== String(otp) || user.otpExpires < new Date()) {
       return res.status(401).json({ error: 'Invalid or expired OTP' });
     }
 
@@ -75,7 +77,7 @@ exports.verifyOTP = async (req, res) => {
     user.otpExpires = null;
     await user.save();
 
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET || 'fallback_secret', { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id }, getJwtSecret(), { algorithm: 'HS256', expiresIn: '7d' });
 
     res.json({ 
       message: 'Verified successfully', 
@@ -100,18 +102,39 @@ exports.verifyOTP = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
   try {
-    const { tasteProfile, walletBalance } = req.body;
+    // walletBalance is deliberately NOT accepted from the client: users must not be able to set their own balance.
+    const { tasteProfile } = req.body;
     const user = await User.findByPk(req.user.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     if (tasteProfile) {
-      user.tasteVector = tasteProfile.vector;
-      user.tastePersona = tasteProfile.persona;
+      if (tasteProfile.vector !== undefined) {
+        const vector = tasteProfile.vector;
+        if (!Array.isArray(vector) || vector.length !== 5 || !vector.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+          return res.status(400).json({ error: 'tasteProfile.vector must be an array of 5 numbers' });
+        }
+        user.tasteVector = vector;
+      }
+      if (tasteProfile.persona !== undefined) {
+        if (typeof tasteProfile.persona !== 'string' || tasteProfile.persona.length > 100) {
+          return res.status(400).json({ error: 'Invalid tasteProfile.persona' });
+        }
+        user.tastePersona = tasteProfile.persona;
+      }
     }
-    if (walletBalance !== undefined) user.walletBalance = walletBalance;
 
     await user.save();
-    res.json({ message: 'Profile updated', user });
+    res.json({
+      message: 'Profile updated',
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        walletBalance: user.walletBalance,
+        tasteProfile: { vector: user.tasteVector, persona: user.tastePersona }
+      }
+    });
   } catch (err) {
     console.error('Error updating profile:', err);
     res.status(500).json({ error: 'Internal server error' });

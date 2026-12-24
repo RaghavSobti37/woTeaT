@@ -6,6 +6,7 @@ const MenuItem = require('../models/MenuItem');
 const User = require('../models/User');
 const { v4: uuidv4 } = require('uuid');
 const sequelize = require('../db');
+const { authenticateToken } = require('../middleware/auth');
 
 // Middleware: Beckn Signature Verification Mock
 function verifyBecknSignature(req, res, next) {
@@ -24,7 +25,14 @@ router.post('/on_search', verifyBecknSignature, async (req, res) => {
 });
 
 // Create Mock Item (for testing)
-router.post('/mock-ingest', async (req, res) => {
+// Test-only: disabled in production unless explicitly enabled, and always requires a signed-in user.
+function mockIngestEnabled(req, res, next) {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_MOCK_INGEST !== 'true') {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  next();
+}
+router.post('/mock-ingest', mockIngestEnabled, authenticateToken, async (req, res) => {
   const { restaurantId, name, price, description } = req.body;
   const item = await MenuItem.create({ restaurantId, name, price, description });
   // Send to LLM queue asynchronously
@@ -33,8 +41,13 @@ router.post('/mock-ingest', async (req, res) => {
 });
 
 // 2. Automated Ordering with Idempotency and Graceful Degradation
-router.post('/auto-order', async (req, res) => {
-  const { userId, idempotencyKey } = req.body;
+router.post('/auto-order', authenticateToken, async (req, res) => {
+  const { idempotencyKey } = req.body;
+  // Orders are always placed for (and paid from the wallet of) the signed-in user.
+  const userId = req.user.id;
+  if (req.body.userId && req.body.userId !== userId) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
   
   if (!idempotencyKey) {
     return res.status(400).json({ error: 'Idempotency Key required' });
@@ -44,7 +57,7 @@ router.post('/auto-order', async (req, res) => {
 
   try {
     // Check for existing order with this idempotency key
-    let order = await Order.findOne({ where: { idempotencyKey }, transaction: t });
+    let order = await Order.findOne({ where: { idempotencyKey, UserId: userId }, transaction: t });
     if (order) {
       await t.commit();
       return res.json({ success: true, message: 'Order already processed', order });
@@ -55,14 +68,21 @@ router.post('/auto-order', async (req, res) => {
 
     // Curation Logic using pgvector (Exploitation match)
     // Find closest item vector to user taste vector
+    const tasteVector = Array.isArray(user.tasteVector) ? user.tasteVector.map(Number) : [];
+    if (tasteVector.length === 0 || !tasteVector.every(Number.isFinite)) {
+      throw new Error('User taste profile is missing');
+    }
     const query = `
       SELECT id, name, price, vector,
-      vector <-> '[${user.tasteVector.join(',')}]' AS distance
+      vector <-> CAST(:tasteVector AS vector) AS distance
       FROM "MenuItems"
       ORDER BY distance ASC
       LIMIT 1;
     `;
-    const [results] = await sequelize.query(query, { transaction: t });
+    const [results] = await sequelize.query(query, {
+      transaction: t,
+      replacements: { tasteVector: `[${tasteVector.join(',')}]` }
+    });
     let bestDish = results[0];
 
     // Graceful Degradation Buffer Rule: If budget is an issue, we could buffer it,
