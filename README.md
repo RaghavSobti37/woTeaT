@@ -8,17 +8,20 @@
   <img src="https://img.shields.io/badge/visibility-public-brightgreen" alt="Public repository" />
   <img src="https://img.shields.io/badge/maintained-yes-blue" alt="Maintained" />
   <img src="https://img.shields.io/badge/owner-RaghavSobti37-111827" alt="Owner" />
+  <img src="https://img.shields.io/badge/license-all%20rights%20reserved-red" alt="All rights reserved" />
 </p>
 <p align="center">
   <a href="https://woteat.vercel.app"><strong>Live Project</strong></a>
 </p>
 
 
+> **All rights reserved. This is not open source.** WoTeaT is an original idea and product by Raghav Raj Sobti. You may not use, copy, modify, distribute or build on it without written permission. See [License](#license).
+
 ## Overview
 
 Food decision app that recommends what to eat based on preferences, randomness and lightweight interaction design.
 
-This README is structured as a professional project handoff: it explains the purpose, stack, setup flow, and maintenance expectations so the repository is easier to evaluate, run, and extend.
+This README records the purpose, stack and setup for the owner and authorised collaborators.
 
 ## Highlights
 
@@ -40,6 +43,8 @@ This README is structured as a professional project handoff: it explains the pur
 </p>
 
 ## Getting Started
+
+These steps are for the owner and authorised collaborators only.
 
 ### Prerequisites
 
@@ -68,7 +73,7 @@ npm run build
 
 ## Project Structure
 
-The repository is organized around the source code, configuration, and project assets needed to run or extend the application. Start with the main entry point and configuration files, then follow the feature or module directories from there.
+The repository is organized around the source code, configuration, and project assets needed to run the application. Start with the main entry point and configuration files, then follow the feature or module directories from there.
 
 ## Quality Notes
 
@@ -84,6 +89,12 @@ The repository is organized around the source code, configuration, and project a
 - recommendation
 - vercel
 - web-app
+
+## License
+
+Copyright © 2026 Raghav Raj Sobti. All rights reserved.
+
+This repository is public for viewing only. No licence is granted to use, run, copy, modify, distribute, sell or build on any part of WoTeaT, including its code, design and content, without prior written permission from Raghav Raj Sobti. Full terms are in [LICENSE](LICENSE).
 
 ## Author
 
